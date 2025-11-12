@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Trading Opportunities - Peluang Buy/Sell Tertinggi</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- TradingView Widget -->
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>🚀 Crypto Trading Opportunities</h1>
+            <p>Analisis Real-time Peluang Buy/Sell Tertinggi Berdasarkan Indikator Teknikal</p>
+        </header>
+
+        <!-- Controls -->
+        <div class="controls">
+            <div class="refresh-section">
+                <button id="refresh-btn" class="btn-primary">
+                    <span class="btn-icon">🔄</span>
+                    Refresh Opportunities
+                </button>
+                <span id="last-updated" class="last-updated">Last updated: -</span>
+            </div>
+            <div class="filter-section">
+                <label for="filter-action">Filter Recommendations:</label>
+                <select id="filter-action">
+                    <option value="ALL">All Recommendations</option>
+                    <option value="STRONG_BUY">Strong Buy 🚀</option>
+                    <option value="BUY">Buy 📈</option>
+                    <option value="HOLD">Hold ⏸️</option>
+                    <option value="SELL">Sell 📉</option>
+                    <option value="STRONG_SELL">Strong Sell 🚨</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Search Indodax Crypto Section -->
+        <div class="search-indodax-section">
+            <div class="section-header">
+                <div class="section-icon">🔍</div>
+                <h2>Search & Add from Indodax</h2>
+            </div>
+            <div class="search-form">
+                <div class="form-group">
+                    <label for="indodax-search">Search Symbol or Name:</label>
+                    <input type="text" id="indodax-search" placeholder="e.g., BTC, ETH, Bitcoin..." maxlength="20">
+                </div>
+                <button id="search-indodax-btn" class="btn-primary">
+                    <span class="btn-icon">🔍</span>
+                    Search Indodax
+                </button>
+            </div>
+            <div id="search-results" class="search-results search-results-hidden">
+                <div class="results-header">
+                    <h3>Search Results</h3>
+                    <button id="close-results-btn" class="btn-close">✕</button>
+                </div>
+                <div id="results-list" class="results-list"></div>
+            </div>
+        </div>
+
+        <!-- Add New Crypto Form -->
+        <div class="add-crypto-section">
+            <div class="section-header">
+                <div class="section-icon">➕</div>
+                <h2>Add New Cryptocurrency</h2>
+            </div>
+            <div class="add-crypto-form">
+                <div class="form-group">
+                    <label for="crypto-symbol">Symbol (e.g., BTC/IDR):</label>
+                    <input type="text" id="crypto-symbol" placeholder="e.g., BTC/IDR" maxlength="20">
+                </div>
+                <div class="form-group">
+                    <label for="crypto-name">Name (e.g., Bitcoin):</label>
+                    <input type="text" id="crypto-name" placeholder="e.g., Bitcoin" maxlength="50">
+                </div>
+                <div class="form-group">
+                    <label for="crypto-base">Base Symbol (e.g., BTC):</label>
+                    <input type="text" id="crypto-base" placeholder="e.g., BTC" maxlength="10">
+                </div>
+                <button id="add-crypto-btn" class="btn-primary">
+                    <span class="btn-icon">➕</span>
+                    Add Cryptocurrency
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="loading-indicator">
+            <div class="spinner"></div>
+            <p>Analisyt trading opportunities...</p>
+        </div>
+
+        <!-- Opportunities Grid -->
+        <div class="opportunities-grid" id="opportunities-grid">
+            <!-- Opportunities will be populated by JavaScript -->
+        </div>
+
+        <!-- Summary Section -->
+        <div class="summary-section">
+            <div class="section-header">
+                <div class="section-icon">📊</div>
+                <h2>Best Opportunities Summary</h2>
+            </div>
+            <div class="summary-cards">
+                <div class="summary-card best-buy">
+                    <h3>🚀 Best Buy Opportunity</h3>
+                    <div id="best-buy-content" class="summary-content">
+                        <div class="best-opportunity">
+                            <p>Memuat peluang terbaik...</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="summary-card best-sell">
+                    <h3>📉 Best Sell Opportunity</h3>
+                    <div id="best-sell-content" class="summary-content">
+                        <div class="best-opportunity">
+                            <p>Memuat peluang terbaik...</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="summary-card market-overview">
+                    <h3>🌐 Market Overview</h3>
+                    <div id="market-overview" class="summary-content">
+                        <div class="market-stats">
+                            <p>Memuat statistik market...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Analysis Section -->
+        <div class="detailed-analysis">
+            <div class="section-header">
+                <div class="section-icon">🔍</div>
+                <h2>Analisis Detail</h2>
+            </div>
+            <div id="analysis-content" class="analysis-content">
+                <p class="placeholder">Pilih cryptocurrency dari grid di atas untuk melihat analisis detail</p>
+            </div>
+        </div>
+
+        <!-- TradingView Chart Section -->
+        <div class="tradingview-section" id="tradingview-section" style="display: none;">
+            <div class="section-header">
+                <div class="section-icon">📈</div>
+                <h2>Live Technical Analysis</h2>
+            </div>
+            <div class="tradingview-container">
+                <div class="chart-controls">
+                    <div class="timeframe-controls">
+                        <label for="timeframe-select">Timeframe:</label>
+                        <select id="timeframe-select">
+                            <option value="60">1 Jam</option>
+                            <option value="240">4 Jam</option>
+                            <option value="D">1 Hari</option>
+                            <option value="W">1 Minggu</option>
+                            <option value="M">1 Bulan</option>
+                        </select>
+                    </div>
+                    <div class="chart-type-controls">
+                        <button class="chart-type-btn active" data-type="advanced">Advanced Chart</button>
+                        <button class="chart-type-btn" data-type="technical">Technical Analysis</button>
+                    </div>
+                </div>
+                
+                <!-- Advanced Chart Container -->
+                <div id="tradingview-chart" class="tradingview-chart active"></div>
+                
+                <!-- Technical Analysis Container -->
+                <div id="tradingview-widget" class="tradingview-widget"></div>
+            </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+            <span id="status-message">Siap menganalisis peluang trading</span>
+            <span id="api-status" class="status-connected">API Terhubung</span>
+        </div>
+    </div>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>

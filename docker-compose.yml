@@ -1,0 +1,42 @@
+#version: '3.9'
+
+services:
+  mongo:
+    image: mongo:6.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: cryptoapp
+    networks:
+      - app-net
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    depends_on:
+      - mongo
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - MONGODB_URI=mongodb://mongo:27017/cryptoapp
+    networks:
+      - app-net
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:3001/api/health']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    # optionally mount for dev: uncomment to bind mount source
+    # volumes:
+    #   - ./:/usr/src/app
+
+volumes:
+  mongo-data:
+
+networks:
+  app-net:
+    driver: bridge
