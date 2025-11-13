@@ -212,6 +212,15 @@ body {
     overflow: hidden;
 }
 
+/* Keyboard focus styles for accessibility */
+.opportunity-card:focus {
+    outline: none;
+}
+.opportunity-card:focus-visible {
+    box-shadow: 0 0 0 4px rgba(102,126,234,0.12), 0 8px 32px rgba(102,126,234,0.18);
+    border-color: #667eea;
+}
+
 .opportunity-card::before {
     content: '';
     position: absolute;
@@ -292,6 +301,24 @@ body {
 .badge-hold { background: var(--text-secondary); color: #1a202c; }
 .badge-sell { background: #fc8181; color: #1a202c; }
 .badge-strong-sell { background: var(--danger-gradient); color: white; }
+
+/* Category badge (small pill next to recommendation) */
+.category-badge {
+    padding: 6px 10px;
+    border-radius: 14px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0px;
+    opacity: 0.95;
+}
+
+/* Ensure category badge colors inherit from the same badge classes */
+.category-badge.badge-strong-buy { background: var(--success-gradient); color: white; }
+.category-badge.badge-buy { background: #68d391; color: #1a202c; }
+.category-badge.badge-hold { background: var(--text-secondary); color: #1a202c; }
+.category-badge.badge-sell { background: #fc8181; color: #1a202c; }
+.category-badge.badge-strong-sell { background: var(--danger-gradient); color: white; }
 
 /* Price Info */
 .price-info {
@@ -933,6 +960,43 @@ body {
     color: #fc8181;
 }
 
+/* Ichimoku specific styling */
+.ichimoku-values {
+    font-family: inherit;
+    letter-spacing: 0.2px;
+}
+
+.ichimoku-badge {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 14px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: white;
+    background: rgba(160, 174, 192, 0.12);
+    border: 1px solid rgba(160, 174, 192, 0.08);
+}
+
+.ichimoku-badge.bullish {
+    background: linear-gradient(90deg, rgba(104,211,145,0.12), rgba(104,211,145,0.06));
+    border-color: rgba(104,211,145,0.2);
+    color: #1a202c;
+}
+
+.ichimoku-badge.bearish {
+    background: linear-gradient(90deg, rgba(252,129,129,0.12), rgba(252,129,129,0.06));
+    border-color: rgba(252,129,129,0.2);
+    color: #1a202c;
+}
+
+.ichimoku-badge.neutral {
+    background: linear-gradient(90deg, rgba(160,174,192,0.06), rgba(160,174,192,0.03));
+    border-color: rgba(160,174,192,0.08);
+    color: var(--text-secondary);
+}
+
+.ichimoku-badge { margin-left: 6px; }
+
 /* Analysis Section Improvements */
 .analysis-section {
     padding: 20px;
@@ -1297,6 +1361,11 @@ body {
     font-family: inherit;
 }
 
+.btn-delete:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(229,62,62,0.18);
+}
+
 .btn-delete:hover {
     background: linear-gradient(135deg, #ff5252 0%, #dd3311 100%);
     transform: translateY(-2px);
@@ -1432,6 +1501,17 @@ body {
 .btn-add-result:hover {
     transform: translateY(-2px);
     box-shadow: 0 2px 8px rgba(0, 176, 155, 0.3);
+}
+
+.btn-add-result:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0,176,155,0.12);
+}
+
+/* Make category badges reachable by keyboard (visual focus) */
+.category-badge:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(102,126,234,0.06);
 }
 
 @media (max-width: 768px) {

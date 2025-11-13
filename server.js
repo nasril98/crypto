@@ -222,6 +222,45 @@ app.get('/api/crypto/:symbol', async (req, res) => {
     }
 });
 
+    // Debug endpoint: return raw technical arrays and scoring breakdown
+    app.get('/api/technical-debug/:symbol', async (req, res) => {
+        try {
+            const { symbol } = req.params;
+            if (!symbol) return res.status(400).json({ success: false, message: 'symbol required' });
+
+            let priceData;
+            try {
+                priceData = await getPriceData(symbol);
+            } catch (e) {
+                priceData = generateDummyPriceData(symbol);
+            }
+
+            const technicals = calculateAllTechnicals(priceData);
+
+            // Extract latest values for analysis helpers
+            const latestRSI = technicals.rsi[technicals.rsi.length - 1] || 50;
+            const latestMACD = technicals.macd || { macdLine: [], signalLine: [], histogram: [] };
+            const latestBoll = technicals.bollinger || [];
+
+            const signals = analyzeSignals(latestRSI, latestMACD, latestBoll[latestBoll.length - 1] || null, priceData[priceData.length - 1].close, technicals.ichimoku, priceData);
+            const opportunityScore = calculateOpportunityScore(signals, calculatePriceChange(priceData));
+            const categoryInfo = mapOpportunityScoreToCategory(opportunityScore);
+
+            return res.json({
+                success: true,
+                symbol,
+                technicals,
+                signals,
+                opportunityScore,
+                category: categoryInfo,
+                priceData: priceData.slice(-200)
+            });
+        } catch (error) {
+            console.error('Error in /api/technical-debug:', error.message);
+            res.status(500).json({ success: false, message: 'Failed to produce debug data', details: error.message });
+        }
+    });
+
 // Create / save a new cryptocurrency to MongoDB
 app.post('/api/crypto', async (req, res) => {
     try {
@@ -399,10 +438,12 @@ function analyzeSingleCrypto(priceData, technicals, crypto) {
     const latestRSI = technicals.rsi[technicals.rsi.length - 1] || 50;
     const latestMACD = technicals.macd;
     const latestBollinger = technicals.bollinger[technicals.bollinger.length - 1];
+    const ichimoku = technicals.ichimoku;
     
-    const signals = analyzeSignals(latestRSI, latestMACD, latestBollinger, currentPrice);
+    const signals = analyzeSignals(latestRSI, latestMACD, latestBollinger, currentPrice, ichimoku, priceData);
     const opportunityScore = calculateOpportunityScore(signals, priceChange24h);
     const recommendation = generateRecommendation(signals, opportunityScore);
+    const categoryInfo = mapOpportunityScoreToCategory(opportunityScore);
     
     return {
         symbol: crypto.symbol,
@@ -412,6 +453,8 @@ function analyzeSingleCrypto(priceData, technicals, crypto) {
         priceChange24h: priceChange24h,
         signals: signals,
         opportunityScore: opportunityScore,
+        opportunityCategory: categoryInfo.category,
+        opportunityCategoryLabel: categoryInfo.label,
         recommendation: recommendation,
         confidence: calculateConfidence(signals),
         timestamp: new Date().toISOString()
@@ -419,13 +462,91 @@ function analyzeSingleCrypto(priceData, technicals, crypto) {
 }
 
 // Fungsi bantuan untuk analisis sinyal
-function analyzeSignals(rsi, macd, bollinger, currentPrice) {
-    return {
+function analyzeSignals(rsi, macd, bollinger, currentPrice, ichimoku, prices) {
+    const signals = {
         rsi: analyzeRSI(rsi),
         macd: analyzeMACD(macd),
         bollinger: analyzeBollingerBands(bollinger, currentPrice),
         trend: analyzeTrend(macd, currentPrice, bollinger)
     };
+
+    try {
+        const ichiSignal = analyzeIchimoku(ichimoku, prices);
+        signals.ichimoku = ichiSignal;
+    } catch (e) {
+        console.error('Error analyzing Ichimoku:', e.message);
+        signals.ichimoku = { type: 'NEUTRAL', strength: 1, message: 'Ichimoku analysis failed' };
+    }
+
+    return signals;
+}
+
+// Analyze Ichimoku Cloud and return a signal object { type, strength, message }
+function analyzeIchimoku(ichimoku, prices) {
+    if (!ichimoku || !prices || prices.length === 0) {
+        return { type: 'NEUTRAL', strength: 1, message: 'Insufficient Ichimoku data' };
+    }
+
+    const len = prices.length;
+    const currentPrice = prices[len - 1].close;
+
+    const tenkan = ichimoku.tenkan[len - 1];
+    const kijun = ichimoku.kijun[len - 1];
+    const senkouA = ichimoku.senkouA[len - 1];
+    const senkouB = ichimoku.senkouB[len - 1];
+
+    // Determine cloud relationship
+    let cloudRelation = 0; // +1 price above cloud, -1 below, 0 inside
+    if (senkouA != null && senkouB != null) {
+        const top = Math.max(senkouA, senkouB);
+        const bottom = Math.min(senkouA, senkouB);
+        if (currentPrice > top) cloudRelation = 1;
+        else if (currentPrice < bottom) cloudRelation = -1;
+        else cloudRelation = 0;
+    }
+
+    // Tenkan/Kijun relationship
+    let tkRelation = 0; // +1 tenkan above kijun, -1 below, 0 equal/na
+    if (tenkan != null && kijun != null) {
+        if (tenkan > kijun) tkRelation = 1;
+        else if (tenkan < kijun) tkRelation = -1;
+    }
+
+    // Cloud twist (senkouA vs senkouB)
+    let cloudTrend = 0; // +1 bullish, -1 bearish, 0 neutral
+    if (senkouA != null && senkouB != null) {
+        cloudTrend = senkouA > senkouB ? 1 : (senkouA < senkouB ? -1 : 0);
+    }
+
+    // Aggregate strength
+    let strength = 0;
+    strength += cloudRelation === 1 ? 1 : 0;
+    strength += cloudRelation === -1 ? 1 : 0;
+    strength += tkRelation === 1 ? 1 : 0;
+    strength += tkRelation === -1 ? 1 : 0;
+    strength += cloudTrend === 1 ? 1 : 0;
+    strength += cloudTrend === -1 ? 1 : 0;
+
+    // Normalize strength to 0..3
+    // If indicators are mixed, reduce effective strength
+    let finalStrength = 1;
+    if (cloudRelation === 1 && tkRelation === 1 && cloudTrend === 1) finalStrength = 3;
+    else if ((cloudRelation === 1 && tkRelation === 1) || (tkRelation === 1 && cloudTrend === 1) || (cloudRelation === 1 && cloudTrend === 1)) finalStrength = 2;
+    else if (cloudRelation === -1 && tkRelation === -1 && cloudTrend === -1) finalStrength = 3;
+    else if ((cloudRelation === -1 && tkRelation === -1) || (tkRelation === -1 && cloudTrend === -1) || (cloudRelation === -1 && cloudTrend === -1)) finalStrength = 2;
+    else if (cloudRelation === 0 && tkRelation === 0 && cloudTrend === 0) finalStrength = 1;
+    else finalStrength = Math.min(3, Math.max(1, Math.round(strength / 2)));
+
+    // Determine overall type
+    if (cloudRelation === 1 && (tkRelation === 1 || cloudTrend === 1)) {
+        return { type: 'BUY', strength: finalStrength, message: 'Price above cloud; Tenkan > Kijun; bullish cloud' };
+    }
+    if (cloudRelation === -1 && (tkRelation === -1 || cloudTrend === -1)) {
+        return { type: 'SELL', strength: finalStrength, message: 'Price below cloud; Tenkan < Kijun; bearish cloud' };
+    }
+
+    // Mixed signals -> neutral
+    return { type: 'NEUTRAL', strength: Math.max(1, Math.min(2, finalStrength)), message: 'Mixed Ichimoku signals' };
 }
 
 function analyzeRSI(rsi) {
@@ -487,14 +608,29 @@ function calculateOpportunityScore(signals, priceChange24h) {
         'BULLISH': 0.5, 'BEARISH': -0.5, 'SIDEWAYS': 0
     };
     
-    Object.values(signals).forEach(signal => {
-        score += signalWeights[signal.type] * signal.strength;
+    Object.entries(signals).forEach(([key, signal]) => {
+        const baseWeight = signalWeights[signal.type] || 0;
+        // Give Ichimoku slightly higher influence
+        const multiplier = (key === 'ichimoku') ? 2.0 : 1.0;
+        score += baseWeight * (signal.strength || 1) * multiplier;
     });
     
     if (priceChange24h > 5) score -= 1;
     if (priceChange24h < -5) score += 1;
     
     return Math.max(-10, Math.min(10, score));
+}
+
+// Map numeric opportunity score (-10..10) to categorical rating (1..7)
+function mapOpportunityScoreToCategory(score) {
+    // Categories (1 = Very Strong Buy ... 7 = Very Strong Sell)
+    if (score >= 7) return { category: 1, label: 'Very Strong Buy' };
+    if (score >= 3) return { category: 2, label: 'Strong Buy' };
+    if (score >= 1) return { category: 3, label: 'Buy' };
+    if (score > -1 && score < 1) return { category: 4, label: 'Hold' };
+    if (score <= -1 && score > -4) return { category: 5, label: 'Sell' };
+    if (score <= -4 && score > -7) return { category: 6, label: 'Strong Sell' };
+    return { category: 7, label: 'Very Strong Sell' };
 }
 
 function generateRecommendation(signals, opportunityScore) {
@@ -606,7 +742,8 @@ function calculateAllTechnicals(prices) {
         ema: calculateEMA(prices, 20),
         rsi: calculateRSI(prices, 14),
         macd: calculateMACD(prices),
-        bollinger: calculateBollingerBands(prices, 20)
+        bollinger: calculateBollingerBands(prices, 20),
+        ichimoku: calculateIchimoku(prices)
     };
 }
 
@@ -690,6 +827,77 @@ function calculateBollingerBands(prices, period) {
     return bands;
 }
 
+// Ichimoku Cloud calculation
+function calculateIchimoku(prices, conversion = 9, base = 26, span = 52, displacement = 26) {
+    const len = prices.length;
+    if (len === 0) return { tenkan: [], kijun: [], senkouA: [], senkouB: [], chikou: [] };
+
+    const tenkan = new Array(len).fill(null);
+    const kijun = new Array(len).fill(null);
+    const senkouA = new Array(len).fill(null);
+    const senkouB = new Array(len).fill(null);
+    const chikou = new Array(len).fill(null);
+
+    // Helper to compute highest high and lowest low over a window ending at index i
+    const highLowAvg = (endIndex, periodLen) => {
+        const start = endIndex - periodLen + 1;
+        if (start < 0) return null;
+        let high = -Infinity;
+        let low = Infinity;
+        for (let j = start; j <= endIndex; j++) {
+            const p = prices[j];
+            if (!p) return null;
+            if (p.high > high) high = p.high;
+            if (p.low < low) low = p.low;
+        }
+        return (high + low) / 2;
+    };
+
+    // Tenkan-sen (conversion line)
+    for (let i = conversion - 1; i < len; i++) {
+        const avg = highLowAvg(i, conversion);
+        tenkan[i] = avg !== null ? parseFloat(avg.toFixed(4)) : null;
+    }
+
+    // Kijun-sen (base line)
+    for (let i = base - 1; i < len; i++) {
+        const avg = highLowAvg(i, base);
+        kijun[i] = avg !== null ? parseFloat(avg.toFixed(4)) : null;
+    }
+
+    // Senkou Span A: (Tenkan + Kijun)/2 shifted forward by displacement
+    for (let i = 0; i < len; i++) {
+        if (tenkan[i] !== null && kijun[i] !== null) {
+            const value = parseFloat(((tenkan[i] + kijun[i]) / 2).toFixed(4));
+            const idx = i + displacement;
+            if (idx < len) senkouA[idx] = value;
+        }
+    }
+
+    // Senkou Span B: (highest high + lowest low)/2 over span period shifted forward
+    for (let i = span - 1; i < len; i++) {
+        const avg = highLowAvg(i, span);
+        if (avg !== null) {
+            const value = parseFloat(avg.toFixed(4));
+            const idx = i + displacement;
+            if (idx < len) senkouB[idx] = value;
+        }
+    }
+
+    // Chikou Span (lagging): close shifted backwards by displacement
+    // We'll represent chikou[i] as the close value from i + displacement (if available)
+    for (let i = 0; i < len; i++) {
+        const srcIdx = i + displacement;
+        if (srcIdx < len && prices[srcIdx]) {
+            chikou[i] = parseFloat(prices[srcIdx].close.toFixed(4));
+        } else {
+            chikou[i] = null;
+        }
+    }
+
+    return { tenkan, kijun, senkouA, senkouB, chikou };
+}
+
 async function generateDummyOpportunities() {
     const symbols = await getAvailableCryptos();
     return symbols.map(crypto => generateDummyAnalysis(crypto));
@@ -699,6 +907,9 @@ function generateDummyAnalysis(crypto) {
     const actions = ['STRONG_BUY', 'BUY', 'HOLD', 'SELL', 'STRONG_SELL'];
     const randomAction = actions[Math.floor(Math.random() * actions.length)];
     
+    const oppScore = (Math.random() - 0.5) * 20;
+    const categoryInfo = mapOpportunityScoreToCategory(oppScore);
+
     return {
         symbol: crypto.symbol,
         name: crypto.name,
@@ -711,7 +922,9 @@ function generateDummyAnalysis(crypto) {
             bollinger: { type: 'BUY', strength: 1, message: 'Bollinger Signal' },
             trend: { type: 'BULLISH', strength: 2, message: 'Trend Signal' }
         },
-        opportunityScore: (Math.random() - 0.5) * 20,
+        opportunityScore: oppScore,
+        opportunityCategory: categoryInfo.category,
+        opportunityCategoryLabel: categoryInfo.label,
         recommendation: {
             action: randomAction,
             confidence: 'MEDIUM',

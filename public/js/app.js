@@ -548,6 +548,7 @@ function generateDummyOpportunities() {
         const currentPrice = basePrices[crypto.symbol] || 100 + Math.random() * 900;
         const priceChange24h = (Math.random() - 0.5) * 15;
         const opportunityScore = (Math.random() - 0.5) * 20;
+        const category = mapScoreToCategory(opportunityScore);
         
         return {
             symbol: crypto.symbol,
@@ -562,6 +563,8 @@ function generateDummyOpportunities() {
                 trend: { type: 'BULLISH', strength: 2, message: 'Trend naik terdeteksi' }
             },
             opportunityScore: opportunityScore,
+            opportunityCategory: category.category,
+            opportunityCategoryLabel: category.label,
             recommendation: {
                 action: randomAction,
                 confidence: 'MEDIUM',
@@ -572,6 +575,16 @@ function generateDummyOpportunities() {
             isDummy: true
         };
     });
+}
+
+function mapScoreToCategory(score) {
+    if (score >= 7) return { category: 1, label: 'Very Strong Buy' };
+    if (score >= 3) return { category: 2, label: 'Strong Buy' };
+    if (score >= 1) return { category: 3, label: 'Buy' };
+    if (score > -1 && score < 1) return { category: 4, label: 'Hold' };
+    if (score <= -1 && score > -4) return { category: 5, label: 'Sell' };
+    if (score <= -4 && score > -7) return { category: 6, label: 'Strong Sell' };
+    return { category: 7, label: 'Very Strong Sell' };
 }
 
 // Helper function for weighted random
@@ -635,6 +648,8 @@ function createOpportunityCard(opportunity) {
     
     const cardClass = getCardClass(recommendation.action);
     const badgeClass = getBadgeClass(recommendation.action);
+    const categoryLabel = opportunity.opportunityCategoryLabel || getCategoryText(opportunity.opportunityCategory);
+    const categoryClass = getCategoryBadgeClass(opportunity.opportunityCategory);
     const scoreFillClass = score >= 0 ? 'buy' : 'sell';
     const scoreWidth = Math.min(100, Math.abs(score) * 10);
     const scoreDescription = getScoreDescription(score);
@@ -642,7 +657,7 @@ function createOpportunityCard(opportunity) {
     const isSelected = selectedCrypto === opportunity.symbol ? 'selected' : '';
     
     return `
-        <div class="opportunity-card ${cardClass} ${isSelected}" data-symbol="${opportunity.symbol}">
+        <div class="opportunity-card ${cardClass} ${isSelected}" data-symbol="${opportunity.symbol}" role="button" tabindex="0" aria-label="${opportunity.name || opportunity.symbol} - ${categoryLabel}">
             <div class="card-header">
                 <div class="crypto-info">
                     <div class="crypto-icon">${cryptoIcon}</div>
@@ -651,8 +666,13 @@ function createOpportunityCard(opportunity) {
                         <div class="crypto-name">${opportunity.name || 'Unknown'}</div>
                     </div>
                 </div>
-                <div class="recommendation-badge ${badgeClass}">
-                    ${getRecommendationText(recommendation.action)}
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <div class="recommendation-badge ${badgeClass}">
+                        ${getRecommendationText(recommendation.action)}
+                    </div>
+                    <div class="category-badge ${categoryClass}" title="Category: ${categoryLabel}">
+                        ${categoryLabel}
+                    </div>
                 </div>
             </div>
             
@@ -700,7 +720,7 @@ function createOpportunityCard(opportunity) {
             </div>
             
             <div class="card-actions">
-                <button class="btn-delete" onclick="deleteCrypto('${opportunity.symbol}', event)" title="Delete this cryptocurrency">
+                <button type="button" class="btn-delete" onclick="deleteCrypto('${opportunity.symbol}', event)" title="Delete this cryptocurrency" aria-label="Delete ${opportunity.symbol}">
                     🗑️ Delete
                 </button>
             </div>
@@ -710,36 +730,59 @@ function createOpportunityCard(opportunity) {
 
 // Add event listeners to cards
 function addCardEventListeners() {
-    const cards = document.querySelectorAll('.opportunity-card');
-    
-    cards.forEach(card => {
-        // Hapus event listener lama jika ada
-        const newCard = card.cloneNode(true);
-        card.parentNode.replaceChild(newCard, card);
-    });
+    const grid = document.getElementById('opportunities-grid');
+    if (!grid) return;
 
-    // Tambahkan event listener baru
-    document.querySelectorAll('.opportunity-card').forEach(card => {
-        card.addEventListener('click', function() {
-            const symbol = this.getAttribute('data-symbol');
-            console.log('Card clicked:', symbol);
-            
-            if (!symbol) {
-                console.error('No symbol found on card');
-                return;
-            }
-            
-            // Update selected state
+    // Remove previous delegated handler if any
+    try {
+        if (grid._opportunityClickHandler) grid.removeEventListener('click', grid._opportunityClickHandler);
+    } catch (e) { /* ignore */ }
+
+    const handler = function(e) {
+        // If delete button was clicked, let its onclick handler run and don't toggle selection
+        if (e.target.closest('.btn-delete')) return;
+
+        const card = e.target.closest('.opportunity-card');
+        if (!card) return;
+
+        const symbol = card.getAttribute('data-symbol');
+        if (!symbol) return;
+
+        selectedCrypto = symbol;
+        resetCardSelection();
+        card.classList.add('selected');
+        card.style.borderColor = '#667eea';
+        card.style.boxShadow = '0 8px 32px rgba(102, 126, 234, 0.4)';
+
+        loadDetailedAnalysis(symbol);
+    };
+
+    grid._opportunityClickHandler = handler;
+    grid.addEventListener('click', handler);
+    // Keyboard support: activate focused card with Enter or Space
+    try {
+        if (grid._opportunityKeyHandler) grid.removeEventListener('keydown', grid._opportunityKeyHandler);
+    } catch (e) {}
+
+    const keyHandler = function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            const card = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('opportunity-card') ? document.activeElement : e.target.closest('.opportunity-card');
+            if (!card) return;
+            // Prevent scrolling on Space
+            if (e.key === ' ') e.preventDefault();
+            const symbol = card.getAttribute('data-symbol');
+            if (!symbol) return;
             selectedCrypto = symbol;
             resetCardSelection();
-            this.classList.add('selected');
-            this.style.borderColor = '#667eea';
-            this.style.boxShadow = '0 8px 32px rgba(102, 126, 234, 0.4)';
-            
-            // Load detailed analysis dan TradingView chart
+            card.classList.add('selected');
+            card.style.borderColor = '#667eea';
+            card.style.boxShadow = '0 8px 32px rgba(102, 126, 234, 0.4)';
             loadDetailedAnalysis(symbol);
-        });
-    });
+        }
+    };
+
+    grid._opportunityKeyHandler = keyHandler;
+    grid.addEventListener('keydown', keyHandler);
 }
 
 // Reset semua card selection
@@ -851,6 +894,8 @@ async function loadFallbackAnalysis(symbol) {
                 trend: { type: 'BULLISH', strength: 2, message: 'Trend naik terdeteksi' }
             },
             opportunityScore: 5 + (Math.random() - 0.5) * 10,
+            opportunityCategory: mapScoreToCategory(5 + (Math.random() - 0.5) * 10).category,
+            opportunityCategoryLabel: mapScoreToCategory(5 + (Math.random() - 0.5) * 10).label,
             recommendation: {
                 action: 'BUY',
                 confidence: 'MEDIUM',
@@ -915,6 +960,51 @@ function displayDetailedAnalysis(data) {
 
         const { crypto, analysis, technicalIndicators } = data;
         const cryptoIcon = CRYPTO_ICONS[crypto.base] || crypto.base?.charAt(0) || '?';
+
+        // Normalize technicals: server returns either `technicals` or `technicalIndicators` (fallbacks)
+        const technicalsData = data.technicals || technicalIndicators || {};
+        const ichimoku = technicalsData.ichimoku || null;
+
+        // Helper to safely read latest Ichimoku values
+        const lastVal = (arr) => Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null;
+        const toStr = (v) => (v === null || v === undefined) ? '-' : Number(v).toFixed(4);
+
+        const ichiTenkan = ichimoku ? toStr(lastVal(ichimoku.tenkan)) : '-';
+        const ichiKijun = ichimoku ? toStr(lastVal(ichimoku.kijun)) : '-';
+        const ichiSenkouA = ichimoku ? toStr(lastVal(ichimoku.senkouA)) : '-';
+        const ichiSenkouB = ichimoku ? toStr(lastVal(ichimoku.senkouB)) : '-';
+        const ichiChikou = ichimoku ? toStr(lastVal(ichimoku.chikou)) : '-';
+
+        // Determine basic cloud relationship for display and choose icon/class
+        let cloudRelationText = 'N/A';
+        let cloudRelationClass = 'neutral';
+        let cloudRelationIcon = '☁️⚪';
+        try {
+            if (ichimoku && ichimoku.senkouA && ichimoku.senkouB) {
+                const top = Math.max(lastVal(ichimoku.senkouA), lastVal(ichimoku.senkouB));
+                const bottom = Math.min(lastVal(ichimoku.senkouA), lastVal(ichimoku.senkouB));
+                const price = analysis.currentPrice || null;
+                if (price != null) {
+                    if (price > top) {
+                        cloudRelationText = 'Above Cloud (Bullish)';
+                        cloudRelationClass = 'bullish';
+                        cloudRelationIcon = '☁️⬆️';
+                    } else if (price < bottom) {
+                        cloudRelationText = 'Below Cloud (Bearish)';
+                        cloudRelationClass = 'bearish';
+                        cloudRelationIcon = '☁️⬇️';
+                    } else {
+                        cloudRelationText = 'Inside Cloud (Neutral)';
+                        cloudRelationClass = 'neutral';
+                        cloudRelationIcon = '☁️➖';
+                    }
+                }
+            }
+        } catch (e) {
+            cloudRelationText = 'N/A';
+            cloudRelationClass = 'neutral';
+            cloudRelationIcon = '☁️⚪';
+        }
         
         analysisContent.innerHTML = `
             <div class="detailed-crypto-header">
@@ -959,6 +1049,7 @@ function displayDetailedAnalysis(data) {
                         <div class="score-value" style="color: ${(analysis.opportunityScore || 0) >= 0 ? '#68d391' : '#fc8181'}">
                             ${(analysis.opportunityScore || 0).toFixed(1)}
                         </div>
+                        <div class="category-label" style="margin-top:8px; font-weight:600;">${getCategoryText(analysis.opportunityCategory)}</div>
                         <div class="score-explanation">
                             ${getScoreDescription(analysis.opportunityScore || 0)}
                         </div>
@@ -992,6 +1083,22 @@ function displayDetailedAnalysis(data) {
                             <span class="indicator-value ${(analysis.priceChange24h || 0) >= 0 ? 'positive' : 'negative'}">
                                 ${(analysis.priceChange24h || 0).toFixed(2)}%
                             </span>
+                        </div>
+
+                        <div class="indicator-row">
+                            <span class="indicator-label">Ichimoku Cloud:</span>
+                            <div style="text-align:right;">
+                                <div class="indicator-value ichimoku-values" style="font-weight:700;">
+                                    Tenkan: ${ichiTenkan} &nbsp;|&nbsp; Kijun: ${ichiKijun}
+                                </div>
+                                <div class="indicator-value ichimoku-values" style="font-size:0.9rem; color:var(--text-secondary); margin-top:6px;">
+                                    Senkou A: ${ichiSenkouA} &nbsp;|&nbsp; Senkou B: ${ichiSenkouB} &nbsp;|&nbsp; Chikou: ${ichiChikou}
+                                </div>
+                                <div style="margin-top:6px; font-size:0.85rem;">
+                                    <span class="ichimoku-badge ${cloudRelationClass}">${cloudRelationIcon} ${cloudRelationText}</span>
+                                </div>
+                                <div style="margin-top:6px; font-size:0.85rem; color:var(--text-secondary);">${(analysis.signals && analysis.signals.ichimoku) ? (analysis.signals.ichimoku.message || '') : ''}</div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1037,6 +1144,26 @@ function getRecommendationText(action) {
         'STRONG_SELL': 'STRONG SELL 🚨'
     };
     return texts[action] || 'HOLD ⏸️';
+}
+
+function getCategoryText(categoryNumber) {
+    const map = {
+        1: 'Very Strong Buy',
+        2: 'Strong Buy',
+        3: 'Buy',
+        4: 'Hold',
+        5: 'Sell',
+        6: 'Strong Sell',
+        7: 'Very Strong Sell'
+    };
+    return map[categoryNumber] || 'N/A';
+}
+
+function getCategoryBadgeClass(categoryNumber) {
+    if (!categoryNumber) return 'badge-hold';
+    if (categoryNumber <= 3) return 'badge-strong-buy';
+    if (categoryNumber === 4) return 'badge-hold';
+    return 'badge-strong-sell';
 }
 
 function getConfidenceLevel(confidence) {
@@ -1268,71 +1395,77 @@ function showNotification(message, type = 'info') {
 // Add new cryptocurrency function
 async function addNewCrypto() {
     try {
-        const symbol = document.getElementById('crypto-symbol').value.trim().toUpperCase();
-        const name = document.getElementById('crypto-name').value.trim();
-        const base = document.getElementById('crypto-base').value.trim().toUpperCase();
-        
-        // Validation
-        if (!symbol || !name || !base) {
-            showError('Please fill in all fields');
+        let symbol = document.getElementById('crypto-symbol').value.trim().toUpperCase();
+        let name = document.getElementById('crypto-name').value.trim();
+        let base = document.getElementById('crypto-base').value.trim().toUpperCase();
+
+        // Basic validation
+        if (!symbol || symbol.length < 1) {
+            showError('Please provide a symbol');
             return;
         }
-        
-        if (symbol.length < 3) {
-            showError('Symbol must be at least 3 characters');
-            return;
+
+        // Normalize symbol to include quote (append /USDT when missing)
+        if (!symbol.includes('/')) {
+            symbol = `${symbol}/USDT`;
         }
-        
-        if (name.length < 2) {
-            showError('Name must be at least 2 characters');
-            return;
+
+        // Ensure base is set
+        if (!base) base = symbol.split('/')[0] || '';
+
+        if (!name || name.length < 2) {
+            // try to derive display name
+            name = base || symbol.split('/')[0] || symbol;
         }
-        
+
         // Disable button during submission
         const btn = document.getElementById('add-crypto-btn');
-        const originalText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<span class="btn-icon">⏳</span> Adding...';
-        
+        const originalText = btn ? btn.innerHTML : 'Add';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="btn-icon">⏳</span> Adding...';
+        }
+
         updateStatus(`Adding ${name}...`);
-        
+
         const response = await fetch('/api/crypto', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ symbol, name, base })
         });
-        
+
         const data = await response.json();
-        
+
         if (!response.ok) {
             throw new Error(data.message || 'Failed to add cryptocurrency');
         }
-        
+
         // Clear form
         document.getElementById('crypto-symbol').value = '';
         document.getElementById('crypto-name').value = '';
         document.getElementById('crypto-base').value = '';
-        
+
         // Show success message
         showNotification(`✅ ${name} added successfully! Refresh to see it in the analysis.`, 'info');
         updateStatus(`✅ ${name} (${base}) has been added to MongoDB`);
-        
+
         console.log('✅ Cryptocurrency added:', data.crypto);
-        
+
         // Re-enable button
-        btn.disabled = false;
-        btn.innerHTML = originalText;
-        
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        }
     } catch (error) {
         console.error('Error adding cryptocurrency:', error);
         showError('Error: ' + error.message);
-        
+
         const btn = document.getElementById('add-crypto-btn');
-        btn.disabled = false;
-        btn.innerHTML = '<span class="btn-icon">➕</span> Add Cryptocurrency';
-        
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<span class="btn-icon">➕</span> Add Cryptocurrency';
+        }
+
         updateStatus('Error adding cryptocurrency');
     }
 }
@@ -1438,7 +1571,7 @@ function displaySearchResults(symbols) {
                 <div class="result-base">Base: ${sym.base} | Quote: ${sym.quote}</div>
                 <div class="result-desc">${(sym.description || '').substring(0, 200)}</div>
             </div>
-            <button class="btn-add-result" onclick="addFromIndodax('${sym.symbol}', '${sym.base}', event)">
+            <button type="button" class="btn-add-result" onclick="addFromIndodax('${sym.symbol}', '${sym.base}', event)" aria-label="Add ${sym.symbol} to watchlist">
                 Add
             </button>
         </div>
